@@ -63,15 +63,15 @@
   };
 
   // 项目决策占用正常职责的工作量。有限延期不算交付，不重复领取实绩。
-  GameEngine.prototype.getPolicyStageChoices = function(def,stageIndex) {
-    const st=this.state.policyProject,p=this.state.player,pending=st?.pendingDecision;
+  GameEngine.prototype.getPolicyStageChoices = function(def,stageIndex,state=this.state) {
+    const st=state.policyProject,pending=st?.pendingDecision;
     const choices=def.stages[stageIndex].choices.map(c=>({...c,effects:{...c.effects},text:c.text+(c.effects?.projectBudget?'（公共预算'+(c.effects.projectBudget>0?'+':'')+c.effects.projectBudget+'）':'')}));
     for(const c of choices){
-      if(c.effects.mentalPressure>0 && !(c.effects.body<0) && (pending?.staffed??(this.state.hidden.workAbility>=50))){
+      if(c.effects.mentalPressure>0 && !(c.effects.body<0) && (pending?.staffed??(state.hidden.workAbility>=50))){
         c.effects.mentalPressure=Math.max(0,c.effects.mentalPressure-1);
       }
     }
-    if(st&&(st.pauses||0)<2&&(pending?.paceOffered??(this.state.hidden.mentalPressure>=48))){
+    if(st&&(st.pauses||0)<2&&(pending?.paceOffered??(state.hidden.mentalPressure>=48))){
       choices.push({text:'调整工期，暂停本年交付（精力-1，公共预算-1）',result:'重新安排任务与交接，项目停留在当前阶段，明年重新评估。',policyPause:true,effects:{mentalPressure:-10,positionWeight:-1,projectBudget:-1}});
     }
     return choices;

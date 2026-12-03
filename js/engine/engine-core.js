@@ -446,7 +446,6 @@ class GameEngine {
     const previous = this.state;
     try {
       const s2 = (slot !== undefined && slot !== null) ? slot : (this.currentSaveSlot || 0);
-      this.currentSaveSlot = s2;
       const saved = localStorage.getItem(this.getSaveKey(s2));
       if (!saved) return false;
       this.state = JSON.parse(saved);
@@ -454,6 +453,7 @@ class GameEngine {
       if (!this.migrateState(this.state)) { this.state = previous; return false; }
       this._codexEventCache = null;
       this.initFinance();
+      this.currentSaveSlot = s2;
       this.scoreCalculated = false;
       this.isProcessing = false;
       return true;
@@ -599,7 +599,7 @@ class GameEngine {
           const oldPending=st.policyProject.pendingDecision;
           st.policyProject.pendingDecision={type:st.currentEvent.opinionCrisis?'opinion':'stage',stage:projectStage,
             staffed:oldPending?.staffed??(st.hidden.workAbility>=50),paceOffered:oldPending?.paceOffered??(st.hidden.mentalPressure>=48)};
-          if(st.currentEvent.projectEvent)st.currentEvent.choices=this.getPolicyStageChoices(projectDef,projectStage);
+          if(st.currentEvent.projectEvent)st.currentEvent.choices=this.getPolicyStageChoices(projectDef,projectStage,st);
         }
 
         st.policyProject.startedYear = Number.isFinite(st.policyProject.startedYear) ? st.policyProject.startedYear : (p.yearsWorked || 0);
@@ -614,6 +614,16 @@ class GameEngine {
     } else {
       st.policyProject = null;
       delete p.flags.policyProjectActive;
+    }
+    // Removed projects and already-settled decisions cannot be resumed as event screens.
+    const projectEvent = st.currentEvent;
+    if (projectEvent?.projectEvent || projectEvent?.opinionCrisis) {
+      const expected = projectEvent.opinionCrisis ? 'opinion' : 'stage';
+      if (st.policyProject?.pendingDecision?.type !== expected || p.policyDecisionAge === p.age) {
+        st.currentEvent = null;
+        if (st.policyProject) st.policyProject.pendingDecision = null;
+        if (st.phase === 'event') st.phase = 'career';
+      }
     }
     // 新模块存档形状：未知条目不进入执行路径。
     p.policyFollowups=Array.isArray(p.policyFollowups)?p.policyFollowups.filter(r=>r&&this.getPolicyProjectDefinition(r.id)&&Number.isFinite(r.completedAge)&&['strong','mixed','concern'].includes(r.quality)).map(r=>({id:r.id,completedAge:r.completedAge,budget:Number.isFinite(r.budget)?r.budget:null,quality:r.quality,suppressed:!!r.suppressed,review2:!!r.review2,review5:!!r.review5})):[];
@@ -657,16 +667,15 @@ class GameEngine {
       const payload = JSON.parse(decodeURIComponent(escape(atob(b64.trim()))));
       if (!payload || !payload.state) return { ok: false, msg: '存档格式不正确' };
       // 版本迁移
-      let st = payload.state;
-      if (payload.v === 1 || !st.player) st = st; // v1 结构兼容
+      const st = payload.state; // 兼容保留 state 的旧版导出
       if (!st.player) return { ok: false, msg: '存档缺少玩家数据' };
       // 补齐缺失字段（防旧档崩溃）——与 loadState 共用 migrateState
       if (!this.migrateState(st)) return { ok: false, msg: '存档缺少玩家数据' };
       const s2 = (slot !== undefined && slot !== null) ? slot : 0;
-      this.currentSaveSlot = s2;
       localStorage.setItem(this.getSaveKey(s2), JSON.stringify(st));
       localStorage.setItem(this.getSaveTimeKey(s2), String(payload.time || Date.now()));
       this.state = st;
+      this.currentSaveSlot = s2;
       this._codexEventCache = null;
       this.scoreCalculated = false;
       this.isProcessing = false;

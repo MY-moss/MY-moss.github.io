@@ -77,7 +77,7 @@ Object.assign(App, {
       }
       this._policyProjectPickerOpen = false;
       const event = engine.getPolicyProjectDecisionEvent();
-      // 先标记待决策再保存；saveState 会清除 currentEvent，但 pendingDecision 会让读档流程恢复它。
+      // 先标记待决策再保存；pendingDecision 让首次项目选择能在刷新后恢复。
       if (typeof this.saveCheckpoint === 'function') this.saveCheckpoint('project-start'); else engine.saveState();
       if (event) {
         engine.getState().currentEvent = event;

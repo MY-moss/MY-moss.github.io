@@ -27,15 +27,18 @@
 // 2.1.3：CACHE 名与 index.html 版本号同步；install 时预缓存条目统一追加 ?v= 版本串，
 // fetch 匹配用 ignoreSearch —— 修复预缓存与运行时请求（带 query）不匹配、预缓存形同虚设的问题
 // UI 刷新后切换缓存名，确保已经打开过旧版本的用户能拿到最新样式与交互逻辑。
-const CACHE = 'shangan-pages-34';
-const V = '?v=pages-34';
-const UI_REV3 = new Set([
-  './js/app/app-core.js',
-  './js/app/app-history.js',
-  './js/app/app-challenges.js',
-  './js/app/app-daily-challenge.js'
-]);
-const UI_REV4 = new Set(['./js/app/app-desktop.js']);
+const CACHE = 'shangan-pages-2.1.113';
+const RELEASE = '2.1.113';
+const REVISIONS = {
+  './css/ui-upgrade.css': '?v=2.1.83&rev=ui8',
+  './css/ui-fix-2.1.83.css': '?v=2.1.83&rev=font1',
+  './js/qrcode-generator.js': '?v=1.4.4',
+  './js/app/app-core.js': '?v='+RELEASE+'&rev=ui4',
+  './js/app/app-history.js': '?v='+RELEASE+'&rev=ui3',
+  './js/app/app-challenges.js': '?v='+RELEASE+'&rev=ui3',
+  './js/app/app-daily-challenge.js': '?v='+RELEASE+'&rev=ui3',
+  './js/app/app-desktop.js': '?v='+RELEASE+'&rev=ui5'
+};
 const CORE = [
   './',
   './index.html',
@@ -119,12 +122,19 @@ const CORE = [
   './js/app/app-share.js',
 ];
 
+function releaseUrl(path) {
+  const query = REVISIONS[path] || (path.startsWith('./css/') ? '?v=2.1.81' : path.startsWith('./js/') ? '?v='+RELEASE : '');
+  return new URL(path+query, self.registration.scope).href;
+}
+const PRECACHE = CORE.map(releaseUrl);
+const RELEASE_URLS = new Set(PRECACHE);
+const SCOPE = new URL(self.registration.scope);
+const HOME = new URL('./index.html', SCOPE);
+
 self.addEventListener('install', e => {
-  const cacheUrl = u => u === './css/ui-upgrade.css'
-    ? u + V + '&rev=ui8'
-    : UI_REV4.has(u) ? u + V + '&rev=ui4'
-    : UI_REV3.has(u) ? u + V + '&rev=ui3' : u + V;
-  e.waitUntil(caches.open(CACHE).then(c => c.addAll(CORE.map(cacheUrl))).then(() => self.skipWaiting()));
+  // Activate only after a complete release snapshot has been cached.
+  const requests = PRECACHE.map(url => new Request(url, {cache:'reload'}));
+  e.waitUntil(caches.open(CACHE).then(c => c.addAll(requests)).then(() => self.skipWaiting()));
 });
 
 self.addEventListener('activate', e => {
@@ -132,30 +142,15 @@ self.addEventListener('activate', e => {
 });
 
 self.addEventListener('fetch', e => {
-  const requestUrl = new URL(e.request.url);
-  // 子站有各自的缓存策略；不要让上岸模拟器的全站 cache-first 逻辑缓存 ATLAS 的动态索引。
-  if (requestUrl.pathname.startsWith("/atlas/") || requestUrl.pathname.startsWith("/inspiration/")) return;
-  // 仅缓存同源 GET；API 请求和跨源资源直连
-  if (e.request.method !== 'GET' || requestUrl.origin !== self.location.origin || requestUrl.pathname.startsWith('/api/')) return;
-  e.respondWith(
-    // ignoreSearch：带 ?v= 的运行时请求也能命中预缓存条目（v2.16 修复）
-    caches.match(e.request, { ignoreSearch: true }).then(hit => {
-      if (hit) return hit;
-      return fetch(e.request).then(res => {
-        if (res && res.ok) {
-          const clone = res.clone();
-          caches.open(CACHE).then(c => c.put(e.request, clone)).catch(() => {});
-        }
-        return res;
-      }).catch(() => {
-        // 只有页面导航允许回退首页；脚本、样式和图片失败时返回明确的离线错误，
-        // 避免浏览器把 HTML 当作 JS/CSS 解析，产生更难定位的二次错误。
-        if (e.request.mode === 'navigate') {
-          return caches.match('./index.html', { ignoreSearch: true });
-        }
-        return new Response('', { status: 503, statusText: 'Offline' });
-      });
+  const url = new URL(e.request.url);
+  if (e.request.method !== 'GET' || url.origin !== SCOPE.origin) return;
+  const homeNavigation = e.request.mode === 'navigate' && (url.pathname === SCOPE.pathname || url.pathname === HOME.pathname);
+  if (!homeNavigation && !RELEASE_URLS.has(url.href)) return;
+  // Don't use another release's JS when its URL differs only by revision.
+  const key = homeNavigation ? HOME.href : e.request;
+  e.respondWith(caches.open(CACHE).then(cache => cache.match(key)).catch(() => undefined).then(hit => hit || fetch(e.request)).catch(() =>
+    new Response(e.request.mode === 'navigate' ? '离线：请联网后重新加载游戏。' : '', {
+      status:503,statusText:'Offline',headers:{'Content-Type':'text/plain; charset=utf-8'}
     })
-  );
+  ));
 });
-
