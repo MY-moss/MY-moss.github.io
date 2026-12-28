@@ -67,3 +67,28 @@ test('opening an unreadable slot does not change the active save destination',()
  assert.ok(e.saveState());
  assert.equal(db.get(e.getSaveKey(2)),'{broken');
 });
+
+test('empty and damaged slots are distinct; probing or rejecting a slot preserves its contents',()=>{
+ const {e,db}=setup(), key=e.getSaveKey(2), time=e.getSaveTimeKey(2), original=e.getState();
+ e.currentSaveSlot=1;
+ assert.equal(e.getSaveInfo(2),null);
+ for(const raw of ['', '{broken', 'null', '{"player":[]}', '{"player":17}']){
+   db.set(key,raw);db.set(time,'1234');
+   assert.equal(e.getSaveInfo(2).unreadable,true);
+   assert.equal(e.loadState(2),false);
+   assert.equal(e.currentSaveSlot,1);assert.strictEqual(e.getState(),original);
+   assert.equal(db.get(key),raw);assert.equal(db.get(time),'1234');
+ }
+});
+
+test('successful restore after a failed load selects the intended save destination',()=>{
+ const {e,p,db}=setup();
+ p.name='第一个档案';assert.ok(e.saveState(0));
+ p.name='第二个档案';assert.ok(e.saveState(1));
+ const first=db.get(e.getSaveKey(0));
+ assert.equal(e.loadState(2),false);
+ assert.equal(e.loadState(1),true);assert.equal(e.getPlayer().name,'第二个档案');
+ e.getPlayer().name='继续第二个';assert.ok(e.saveState());
+ assert.equal(JSON.parse(db.get(e.getSaveKey(1))).player.name,'继续第二个');
+ assert.equal(db.get(e.getSaveKey(0)),first);assert.equal(db.has(e.getSaveKey(2)),false);
+});

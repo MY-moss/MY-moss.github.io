@@ -93,8 +93,9 @@ saveRecord(p, h) {
     this.saveCheckpoint('ending-record', { silent: true });
   },
   loadGame(slot) {
-    this.currentSlot = slot; // v2.67 修复：原未同步 currentSlot——读档后槽位 1/2 的保存时间显示错误（v2.58 只修了显示侧）
     if (engine.loadState(slot)) {
+      // 仅在引擎成功打开后切换，后续自动保存不能覆盖未能读取的槽位。
+      this.currentSlot = engine.currentSaveSlot;
       const phase = engine.getPhase();
       const p = engine.getPlayer();
       // 读档继续游玩：重置会话统计守卫（本局结局应正常记录）
@@ -154,9 +155,10 @@ saveRecord(p, h) {
     });
   },
   useSlot(slot) {
+    // 槽位列表可能已过期（例如另一个标签页刚保存）；绝不在选择空槽时删除数据。
+    if (engine.getSaveInfo(slot) !== null) return this.loadGame(slot);
     this.currentSlot = slot || 0;
     engine.currentSaveSlot = this.currentSlot;
-    engine.deleteSave(slot);
     engine.reset();
     this._recordedRun = false;
     this._codexMerged = false;
@@ -290,7 +292,10 @@ saveRecord(p, h) {
 // 页面切后台/关闭前再落一次当前检查点。只使用同步 localStorage，避免异步请求阻塞离开页面。
 (function bindPersistenceLifecycle() {
   if (typeof window === 'undefined' || typeof window.addEventListener !== 'function') return;
-  const flush = () => { try { if (typeof App !== 'undefined' && App.saveCheckpoint) App.saveCheckpoint('page-lifecycle', { silent: true }); } catch (e) {} };
+  const flush = () => {
+    // 首页的引擎只是新建档案模板；切后台或刷新不应把模板写进已有档案。
+    if (engine.getPhase() !== 'intro') App.saveCheckpoint('page-lifecycle', { silent: true });
+  };
   window.addEventListener('pagehide', flush);
   window.addEventListener('beforeunload', flush);
   if (typeof document !== 'undefined' && document.addEventListener) {

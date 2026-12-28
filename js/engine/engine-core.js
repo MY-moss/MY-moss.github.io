@@ -461,7 +461,7 @@ class GameEngine {
   }
   // 旧档字段补齐与迁移（loadState/importSave 共用）
   migrateState(st) {
-    if (!st || !st.player) return false;
+    if (!st || !st.player || typeof st.player !== 'object' || Array.isArray(st.player)) return false;
     const p = st.player;
     p.wealth = p.wealth || 0;
     p.heat = p.heat || 0;
@@ -691,10 +691,11 @@ class GameEngine {
   getSaveInfo(slot) {
     try {
       const saved = localStorage.getItem(this.getSaveKey(slot || 0));
-      if (!saved) return null;
+      if (saved === null) return null;
       const st = JSON.parse(saved);
+      if (!st || !st.player || typeof st.player !== 'object' || Array.isArray(st.player)) return { unreadable: true };
       return { name: st.player ? st.player.name : '无名', age: st.player ? st.player.age : 0, phase: st.phase || '', years: st.player ? st.player.yearsWorked || 0 : 0, rank: st.player ? st.player.leadershipRank || 0 : 0, unit: st.player && st.player.unit ? st.player.unit.name : '', unitLevel: st.player ? st.player.unitLevel || 0 : 0, time: parseInt(localStorage.getItem(this.getSaveTimeKey(slot || 0)) || '0', 10) };
-    } catch(e) { return null; }
+    } catch(e) { return { unreadable: true }; }
   }
   clampAttrs() {
     const h = this.state.hidden;

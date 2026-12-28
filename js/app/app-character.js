@@ -13,6 +13,10 @@ Object.assign(App, {
     const saveSlots = [0, 1, 2].map(slot => {
       const info = engine.getSaveInfo(slot);
       if (!info) return `<div class="save-slot empty" role="group" aria-label="第${slot + 1}个空存档位"><button type="button" class="save-load" onclick="App.useSlot(${slot})" aria-label="使用第${slot + 1}个空存档位"><span style="font-size:22px">＋</span><span style="font-size:11px;color:var(--ink-lighter)">空存档位</span></button></div>`;
+      if (info.unreadable) return `<div class="save-slot" role="group" aria-label="第${slot + 1}个存档位无法读取">
+        <span>存档无法读取</span><span>原数据已保留，可先做全量备份。</span>
+        <button type="button" class="save-delete" onclick="App.confirmDeleteSave(${slot})" aria-label="删除第${slot + 1}个存档位">删除</button>
+      </div>`;
       const timeStr = info.time ? new Date(info.time).toLocaleString('zh-CN', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '';
       const phaseNames = { intro: '开局', background: '出身', era: '时代', major: '专业', talents: '天赋', personality: '性格', attrs: '属性', units: '报考', written: '笔试', interview: '面试', result: '结果', career: '生涯', event: '事件' };
       return `<div class="save-slot" role="group" aria-label="第${slot + 1}个存档位">

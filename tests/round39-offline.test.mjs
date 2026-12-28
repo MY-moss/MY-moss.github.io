@@ -38,13 +38,14 @@ test('failed update does not activate or remove the previous release cache',asyn
  assert.ok(f.stores.has('shangan-pages-34'));
 });
 test('upgrade leaves unrelated caches intact and selects only same-release assets',async()=>{
- const f=setup(), script='js/engine/engine-core.js?v=2.1.113';
+ const f=setup(), script=html.match(/src="(js\/engine\/engine-core\.js\?[^"]+)"/)[1].replaceAll('&amp;', '&');
  f.stores.set('other-app',new Map([[new URL(script,f.scope).href,new Response('unrelated')]]));
  f.stores.set('shangan-pages-34',new Map());
  await f.invoke('install');await f.invoke('activate');
  assert.ok(f.stores.has('other-app'));assert.ok(!f.stores.has('shangan-pages-34'));
  assert.equal(await (await f.request(script)).text(),new URL(script,f.scope).href);
  assert.equal(await (await f.request('./?from=home','navigate')).text(),new URL('index.html',f.scope).href);
+ assert.equal(f.request('js/engine/engine-core.js?v=2.1.113'),undefined); // superseded pre-save2 asset
  assert.equal(f.request('js/engine/engine-core.js?v=2.1.112'),undefined);
  assert.equal(f.request('../atlas/','navigate'),undefined);
  assert.deepEqual(f.network,[]);
